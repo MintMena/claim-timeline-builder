@@ -388,11 +388,11 @@ class FrontendRealRunTests(FrontendTestCase):
         at.button(key=f"reset-{case_id}").click().run()
         self.assertEqual(len(self.tiles(at)), 2)
 
-    def test_case_page_has_tabs_and_the_tl_logo(self):
+    def test_case_page_has_tabs_and_the_logo(self):
         at = self.open_saved()
         self.assertEqual([t.label for t in at.tabs], ["Timeline", "Evidence", "Picture", "Ask a question",
                                                      "Generate", "Data"])
-        self.assertTrue(any('class="logo"' in item.value for item in at.html))  # TL monogram, no photo
+        self.assertTrue(any('class="logo logo-img"' in item.value for item in at.html))  # header logo picture
 
     def test_delete_needs_a_confirmation(self):
         at = self.open_saved()
