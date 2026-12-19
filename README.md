@@ -1,135 +1,123 @@
-# claim-timeline-builder
+# Claims Timeline Builder
 
-My own copy of the claims timeline project I worked on with the MSU AI Club for an
-Auto-Owners client project (Fall 2026). Original repo: `SrikarC6/claims-timeline-generator`.
-Credit for the shared code goes to the whole team.
+**An AI tool that reads every document in an insurance claim and builds one dated timeline of what happened, with a quote from the source for every event.**
 
-Changes from the original: renamed, and the team's Azure deploy workflow and scripts are removed
-(they pointed at the team's Azure account). The tests workflow is kept.
+Built by a team at the MSU AI Club for an Auto-Owners Insurance client project (Fall 2026).
+It uses only made-up (synthetic) claim data and is a proof of concept, not connected to any company system.
 
-Builds an evidence-grounded timeline from a claim's documents.
+![Timeline view: events grouped by date, each tagged by type](docs/images/timeline_picture.png)
 
-## Repo map
+---
 
+## The problem
+
+A claim file can hold 10+ documents: police reports, adjuster notes, emails, estimates,
+invoices, payment records, spreadsheets and photos. To understand a claim, a reviewer has to read
+all of them and piece together the order of events by hand.
+
+## What it does
+
+1. **Upload** a claim's documents (PDF, Word, CSV, text, images, or a `.zip`).
+2. **Generate** a timeline. An AI model reads each document and lists the events in it.
+3. **Review** the result: every event shows its date, its type (loss, contact, inspection,
+   estimate, repair, payment, decision), a confidence score, and the exact quote it came from.
+4. **Confirm, edit or reject** events, then export to JSON, CSV, Markdown or a printable page.
+
+![Each event links to the exact quote from its source document](docs/images/timeline_evidence.png)
+
+## How it works
+
+![Pipeline: read files, find events, build the timeline, save, score](docs/claims_pipeline.png)
+
+AI is used for one job only: finding events. Everything that has to be exact is ordinary
+Python code that can be tested:
+
+- **Quotes are checked.** If the model's quote isn't really in the document, the event is flagged.
+- **Dates are calculated by code, not the AI.** "Two days after the call" is resolved against the
+  document's date, so there are no off-by-one guesses.
+- **Repeats are merged.** The same inspection told by 3 documents becomes 1 event.
+- **Conflicts are flagged, not hidden.** If two documents disagree on a date or amount,
+  both values are kept and the event is marked for review.
+- **Optional checks:** OCR for images and scans (Azure), and a second check of doubtful events
+  against a vector search of the case (Pinecone).
+
+## Results
+
+Scored against Auto-Owners' human-made answer keys:
+
+| Difficulty level | What makes it hard | Claims | Recall | Precision | F1 |
+|---|---|---|---|---|---|
+| Level 2 | Dates referenced from other events | 30 | 100% | 98% | **99%** |
+| Level 4 | Dates spread across documents | 30 | 96% | 86%* | **90%*** |
+
+- \* with the optional second check turned on (79% precision / 86% F1 without it).
+- Cost: about **$0.003 per document**. Model answers are cached, so re-running costs nothing.
+- **1,400+ automated tests**, run on every push with GitHub Actions.
+- Level 3 (relative dates) is left out of the table: the answer key gave every event the same
+  date. Against corrected keys it scored 94% F1.
+
+## My role
+
+I was on the **data and validation** side of the team:
+
+- Wrote **hand-made answer keys** for 10 Level 1 claims and built **5 harder test cases**
+  (Levels 2–4) to measure accuracy.
+- Ran the **Level 1 model comparison** (Claude, GPT, Gemini and others) used to choose the model.
+- Wrote the **event-counting rules** in the v4 extraction prompt, which raised Level 1 precision
+  from 61% to 66% with no loss in recall.
+- Converted Auto-Owners' answer keys to JSON and brought in the **Level 5–6 test data**
+  (60 claims with seeded conflicts and gaps).
+- Designed an alternative **"paper timeline" UI** (`frontend/designs/paper_timeline.py`).
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Language | Python 3.12, `uv` |
+| AI model | LLM via OpenRouter, JSON output checked with Pydantic |
+| Search / RAG | Pinecone vector database, LlamaIndex, OpenAI embeddings |
+| OCR | Azure Document Intelligence |
+| Backend | FastAPI |
+| Frontend | Streamlit |
+| Deploy & testing | Docker Compose, GitHub Actions, `unittest` (no paid calls in tests) |
+
+## Run it
+
+Needs [uv](https://docs.astral.sh/uv/) and Docker. Copy `.env.example` to `.env` and add your API keys.
+
+```bash
+docker compose up -d --build
 ```
-backend/            FastAPI app (api.py), case storage (storage.py), the UI's HTTP client (client.py)
-frontend/           Streamlit UI; frontend.py is the entry point
-  assets/           styles.css and the logo
-timeline_pipeline/  the pipeline: schema.py (shared contracts), ingest/, extraction/,
-                    assembly/, retrieval/ (Pinecone search), and the CLIs
-eval/               AO ground-truth import and scoring scripts
-prompts/            versioned extraction prompts
-scripts/            one-off setup scripts (setup_azure_ocr.ps1 creates the free OCR resource)
-tests/              unit and acceptance tests (code only); tests/fixtures/ holds their small inputs
-docs/               ARCHITECTURE.md (architecture and stack decisions, for AO), PROJECT.md, sub_goals.md / .pdf, diagrams
-data/samples/       developer examples (Auto Claim 1 fixture, demo timelines), not AO ground truth
-data/v1/            AO packets extracted to case folders, one ground_truth.json per case
-                    (level_5_dev/, level_6_dev/: developer-made cases, see data/generated/TRAPS.md)
-data/generated/     build_level5_6.py, which makes those Level 5/6 cases
-reference/test_data/  AO's original files, kept byte for byte (all test data lives here):
-  level_1/          Auto Claim N/, Property Claim N/; answer_keys/, test_cases/ and results/ from the data team
-  level_2/ … level_4/  Packet X/Packets/*.zip + Packet X/Ground Truth/*.csv
-                    (some batches also have AO's packet index or master ground truth CSV)
-```
 
-Not tracked: `storage/` (backend cases), `runs/` (CLI and eval output), `.cache/` (model, embedding
-and OCR caches, saved demo runs), `.env`.
+Open http://127.0.0.1:8502. To see sample cases without any API key, start the app and run
+`uv run python frontend/seed_demo.py`.
 
-## Setup
+Run the tests (no API keys needed):
 
-Needs [uv](https://docs.astral.sh/uv/). Copy `.env.example` to `.env` and fill in the keys.
-
-```
+```bash
 uv sync
 uv run python -m unittest discover tests
 ```
 
-The tests make no model, Pinecone or Azure calls. GitHub Actions runs them on every push and pull
-request (`.github/workflows/tests.yml`).
+More detail: [developer guide](docs/DEVELOPMENT.md) · [architecture](docs/ARCHITECTURE.md) ·
+[step-by-step running guide](docs/RUNNING.md)
 
-## Run the app
-
-With Docker (UI on http://127.0.0.1:8502, API on http://127.0.0.1:8001):
+## Project layout
 
 ```
-docker compose up -d --build
+timeline_pipeline/   the core pipeline: ingest → extraction → assembly → verification
+backend/             FastAPI app and case storage
+frontend/            Streamlit reviewer app
+eval/                scoring scripts (precision, recall, F1 against answer keys)
+prompts/             versioned AI prompts
+tests/               1,400+ unit tests
+docs/                architecture, diagrams, guides
+reference/, data/    synthetic test claims and answer keys
 ```
 
-Start Docker Desktop first. Saved runs in `runs/output/level_1/ocr_on/` show up under **Add a case from
-this computer → Open saved run** (set `CLAIMS_DEMO_RUNS` to list another run folder). Opening one makes no
-model calls. The containers share the local `.cache/` (model, OCR and embedding answers), so documents
-already read cost nothing, and the API reads uploaded images with OCR (`CLAIMS_OCR=0` turns it off).
+## Credits
 
-Without Docker, start the API and the UI in **two separate terminals** and leave both running
-(PowerShell; drop `$env:TIMELINE_OCR = "1";` to keep OCR off):
-
-```
-# terminal 1: the API
-$env:TIMELINE_OCR = "1"; uv run --env-file .env uvicorn backend.api:app --reload
-# terminal 2: the UI, then open http://localhost:8501
-uv run --env-file .env streamlit run frontend/frontend.py
-```
-
-Uploads are read when they are uploaded, so OCR has to be on in the API before you upload images.
-API docs are at http://127.0.0.1:8000/docs. Optional demo cases: `uv run python frontend/seed_demo.py`.
-Step-by-step guide, costs, and what each warning means: [docs/RUNNING.md](docs/RUNNING.md).
-
-## Run the pipeline
-
-```
-uv run --env-file .env python -m timeline_pipeline run "reference/test_data/level_1/Auto Claim 1" --has-header --model <slug>
-uv run --env-file .env python -m timeline_pipeline batch data/v1/level_2_packet_a --has-header --model <slug>
-uv run python -m timeline_pipeline.replay_case <saved-run> --links <reviewed-links.json> --out <folder>
-uv run python -m timeline_pipeline.assembly.demo --out <folder>
-```
-
-`run` and `batch` call the model and write to `runs/output/` unless `--out` is given. `replay_case`
-and the assembly demo make no model calls. `batch --run-id <name>` keeps a run apart
-(`runs/output/<batch>/<name>/`) so runs can be compared.
-
-Options for `run`, `batch` and `run-stored` (all off by default):
-
-| Option | What it does | Cost |
-|---|---|---|
-| `--via-pinecone` | store the case in Pinecone, read it back, extract from the database copy | embeddings only |
-| `--rag [--top-k N]` | the model reads only passages Pinecone searches return | as a normal run |
-| `--verify` (or `TIMELINE_VERIFY=1`) | SG-5: check low-confidence or contradictory events against passages searched in Pinecone | one model call per doubtful event |
-| `TIMELINE_OCR=1` | read images and scanned PDF pages with Azure Document Intelligence (free F0 tier; set it up with `scripts/setup_azure_ocr.ps1`) | free tier: 500 pages a month |
-
-Responses are cached (`.cache/extraction`, `.cache/ocr`), so re-running a case only pays for
-documents whose text, prompt or model changed. Assembly steps that pipeline runs turn on, each with
-an env var to turn it off, are listed in `AGENTS.md`.
-
-Retrieval (Pinecone, needs `PINECONE_API_KEY` and `OPENROUTER_API_KEY`):
-
-```
-uv run --env-file .env python -m timeline_pipeline.retrieval index "reference/test_data/level_1/Auto Claim 1" --batch-key level_1 --has-header --exclude README_Level_1_Explicit.txt
-uv run --env-file .env python -m timeline_pipeline.retrieval search "reference/test_data/level_1/Auto Claim 1" "When was the vehicle inspected?" --batch-key level_1 --has-header --exclude README_Level_1_Explicit.txt
-```
-
-## Evaluate
-
-```
-uv run python -m eval.import_ao_packets            # every AO batch in reference/test_data -> data/v1
-uv run python -m eval.import_mint_keys             # the data team's answer keys -> data/v1/level_1, mint_test_cases
-uv run python -m eval.score <answer_key.json> <model_reply.json>
-uv run python -m eval.compare_runs <run_id> [<run_id> ...]
-uv run python -m eval.failure_log <run_id>
-uv run --with pdfplumber python -m eval.make_cases_csv
-uv run python -m eval.make_report
-```
-
-`import_ao_packets` unzips each packet into `data/v1/<batch>/<packet>/` with its `ground_truth.json`
-(add `--repair-l3-dates` to rebuild Level 3's dates). The scoring scripts write to
-`runs/eval/`; put model replies in `runs/eval/results/raw/<prompt>/<model>/<case>.json`.
-
-- `compare_runs` scores `batch --run-id` runs side by side against every answer key in `data/v1`: by level,
-  by line of business, with the prompt version and model each run used. Matching is one-to-one and
-  maximises the total score; columns include recall, precision, F1, date, type, evidence, extra events,
-  and contradictions / gaps caught (Levels 5-6).
-- `failure_log` counts one run's failures by category and level (missed, wrong date, wrong type, extra,
-  broken evidence, ungrounded, possible bad merge, missed contradiction / gap), with examples.
-- Level 3's AO answer key gives every event the same date; see `AGENTS.md` before trusting Level 3 scores.
-The old `python3 make_report.py`-style commands in `reference/test_data/scripts/` still work.
-
-See `AGENTS.md` for the data contracts and `docs/PROJECT.md` for scope and decisions.
+Team project by Srikar (lead, frontend), Hitesh and Mehrshad (backend), and Mint and Yernar
+(data and validation), for the MSU AI Club × Auto-Owners client program.
+This repo is my copy of the [original team repo](https://github.com/SrikarC6/claims-timeline-generator);
+the team's Azure deploy setup was removed.

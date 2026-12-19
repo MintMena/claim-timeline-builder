@@ -10,7 +10,7 @@
 | Stack | Streamlit UI + FastAPI backend; Python package `timeline_pipeline`; LlamaIndex; Pinecone (D1 planned Chroma; the team switched during SG-3); text-embedding-3-small; LLM via OpenRouter; Pydantic; reranker optional; Azure Document Intelligence (Read model) for OCR: **built, off by default** (SG-12, D4) |
 | Version | v4.3, 2026-11-30 (SG-14 case Q&A added, issues #28-#33). v4.2, 2026-11-29 (prompt v4, verify run, baseline, zip and CSV uploads, GitHub issues #7-#27). v4.1, 2026-11-29 (same-day milestone merge, Level 3 date repair measured, `backend` → `main` PR, deploy plan flagged as out of date). v4, 2026-11-29 (subgoals grouped into five workstreams, see below). v3, 2026-11-28 (OCR integrated; checkboxes brought up to date with the code, notes in *italics* where the build differs from the plan). v2, 2026-10-25 (updated after Mehrshad's stack review) |
 
-All architecture and pipeline diagrams are in `pipeline_diagram.pdf`. This file is the task list.
+All architecture and pipeline diagrams are in `docs/pipeline_diagram.pdf`. This file is the task list.
 
 ## Changes in v4.3
 
@@ -239,7 +239,7 @@ Agreed event shape. The five Auto-Owners fields are unchanged; everything else i
 - [x] Contradictions: merged events that disagree on date or amount keep every value in `conflicts` and get `contradiction`; never silently pick one
 - [x] Undated events are kept, flagged `undated`, and placed in a separate undated bucket rather than guessed into the order
 - [x] Ordering: `event_date`, then precision (day before month), then `artifact_date`, then artifact order *(Last tie-break is event_id, which keeps the order stable.)*
-- [x] Confidence computed in code from date basis, grounding, corroboration, and contradiction (formula in `pipeline_diagram.pdf`). LLM self-reported confidence is poorly calibrated
+- [x] Confidence computed in code from date basis, grounding, corroboration, and contradiction (formula in `docs/pipeline_diagram.pdf`). LLM self-reported confidence is poorly calibrated
 - [x] Basic gap rules (Level 6), e.g. a payment with no estimate, a document referenced but not present
 - [x] Flag date contradictions automatically *(Done 2026-11-29, `assembly/conflicting.py`: loss dates 1-7 days apart and same-day payment/estimate amounts that share nothing are merged with both values in conflicts. No false alarm on the 75 AO cases; dev Level 5 "contradictions caught" 0% → 67%. Other types (e.g. two inspections days apart) aren't checked: wording can't tell them from two real events.)*
 - [x] Merge duplicates again after verification *(Done 2026-11-29: each event verification dates joins the one same-type, same-day event from another document. On the saved runs it merged 30 copies; Level 4 precision 79% → 86%, F1 86% → 90%, recall unchanged. Only runs with `--verify`.)*
@@ -324,7 +324,7 @@ Agreed event shape. The five Auto-Owners fields are unchanged; everything else i
 
 ### SG-11 Platform, cost, and deployment (backend + lead) · *workstream: Platform + deploy*
 
-- [x] Repo with the package layout in `pipeline_diagram.pdf`, `pyproject.toml`, pinned dependencies, README
+- [x] Repo with the package layout in `docs/pipeline_diagram.pdf`, `pyproject.toml`, pinned dependencies, README
 - [x] Secrets (OpenRouter key, OpenAI key if embeddings go direct, Chroma Cloud API key, Azure Document Intelligence endpoint + key) in environment variables / `st.secrets`, never committed; ship a `.env.example`
 - [ ] Deploy the Streamlit app (#11) (Community Cloud is free), since the checkpoints expect something deployed; it talks to Chroma Cloud because the host's disk does not persist *(Plan out of date: the app is now a FastAPI service plus a Streamlit UI, and the API saves cases to a `storage/` volume (`compose.yaml`); vectors are in Pinecone. Community Cloud can't host the API or keep that disk, so pick a host that runs both services with persistent storage.)* *(Recommended 2026-11-29: Azure Container Apps.)*
 - [ ] Password gate on the deployed app (#12): a public URL with the OpenRouter key behind it can burn the $25 quickly
@@ -357,7 +357,7 @@ Agreed event shape. The five Auto-Owners fields are unchanged; everything else i
 ### SG-13 Reporting and presentations (everyone) · *workstream: Reporting*
 
 - [x] Advanced Checkpoint 1 slides (Oct 15)
-- [ ] Architecture and stack decision write-up: harness vs standalone site vs extension, plus the stack choices, with reasons (AO asked for this explicitly; draft in `pipeline_diagram.pdf` section 12) *(Draft 2026-11-29: `docs/ARCHITECTURE.md`; team to review before it goes to AO (#18).)*
+- [ ] Architecture and stack decision write-up: harness vs standalone site vs extension, plus the stack choices, with reasons (AO asked for this explicitly; draft in `docs/pipeline_diagram.pdf` section 12) *(Draft 2026-11-29: `docs/ARCHITECTURE.md`; team to review before it goes to AO (#18).)*
 - [ ] Notes from the biweekly AO syncs (Wednesdays 8:30 AM)
 - [ ] Showcase: metrics, failure modes, live demo plus a backup video
 
