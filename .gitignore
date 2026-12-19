@@ -179,7 +179,6 @@ storage/
 runs/
 
 # AO packets extracted locally from the zips
-data/v1/
 
 # files uploaded through an older version of the UI (the backend now keeps cases in storage/)
 frontend/uploads/
